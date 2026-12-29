@@ -1,0 +1,5 @@
+# Dependencies for the current packet-capture module. More are added as later
+# modules are implemented.
+scapy>=2.5,<3.0
+pytest>=8.0,<9.0
+
