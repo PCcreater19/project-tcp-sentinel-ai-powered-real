@@ -6,6 +6,7 @@ from capture.interface_manager import InterfaceError, InterfaceManager
 from capture.packet_capture import PacketCaptureEngine
 from capture.packet_parser import PacketMetadata, parse_tcp_packet
 
+from datetime import datetime, timezone
 
 def test_parse_tcp_ipv4_metadata_and_flags() -> None:
     packet = IP(src="192.0.2.10", dst="198.51.100.20") / TCP(
@@ -16,7 +17,7 @@ def test_parse_tcp_ipv4_metadata_and_flags() -> None:
     metadata = parse_tcp_packet(packet)
 
     assert metadata == PacketMetadata(
-        timestamp=1_700_000_000.25,
+        timestamp=datetime.fromtimestamp(1_700_000_000.25, tz=timezone.utc),
         source_ip="192.0.2.10",
         destination_ip="198.51.100.20",
         source_port=51514,

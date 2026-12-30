@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from scapy.layers.inet import IP, TCP
 from scapy.layers.inet6 import IPv6
 
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 @dataclass(frozen=True, slots=True)
 class PacketMetadata:
     """Small, immutable record containing no packet payload or credentials."""
 
-    timestamp: float
+    timestamp: datetime
     source_ip: str
     destination_ip: str
     source_port: int
@@ -25,9 +27,9 @@ class PacketMetadata:
 def parse_tcp_packet(packet: object) -> PacketMetadata | None:
     """Return TCP/IP metadata, or ``None`` when the packet is not TCP/IP.
 
-    ``timestamp`` is Unix time in seconds. ``packet_size`` is the on-wire
-    packet length reported by Scapy's packet representation; the packet bytes
-    themselves are not copied into the returned record.
+    ``timestamp`` is a timezone-aware UTC datetime. ``packet_size`` is the
+    on-wire packet length reported by Scapy's packet representation; the packet
+    bytes themselves are not copied into the returned record.
     """
 
     if not hasattr(packet, "haslayer"):
@@ -45,7 +47,10 @@ def parse_tcp_packet(packet: object) -> PacketMetadata | None:
 
     tcp_layer = packet[TCP]  # type: ignore[index]
     try:
-        timestamp = float(getattr(packet, "time"))
+        timestamp = datetime.fromtimestamp(
+        float(getattr(packet, "time")),
+        tz=timezone.utc,
+        )
         packet_size = len(packet)  # type: ignore[arg-type]
         return PacketMetadata(
             timestamp=timestamp,
