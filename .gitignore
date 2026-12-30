@@ -6,4 +6,6 @@ __pycache__/
 data/*.db
 models/*.joblib
 models/*.pkl
-
+node_modules/
+secure-chat-client/dist/
+secure-chat-client/.env.local
