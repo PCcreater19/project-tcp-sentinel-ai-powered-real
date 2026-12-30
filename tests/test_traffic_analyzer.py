@@ -104,3 +104,26 @@ def test_invalid_port_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="destination_port"):
         analyzer.record_packet(make_packet(destination_port=70000))
+
+def test_counts_syn_attempts_per_destination_port() -> None:
+    analyzer = TrafficAnalyzer(window_seconds=60)
+
+    analyzer.record_packet(
+        make_packet(tcp_flags="S", destination_port=443)
+    )
+    analyzer.record_packet(
+        make_packet(tcp_flags="S", destination_port=443)
+    )
+    analyzer.record_packet(
+        make_packet(tcp_flags="S", destination_port=22)
+    )
+    analyzer.record_packet(
+        make_packet(tcp_flags="SA", destination_port=443)
+    )
+
+    result = analyzer.snapshot("192.0.2.10")
+
+    assert result is not None
+    assert result.syn_count == 3
+    assert result.syn_ack_count == 1
+    assert result.syn_attempts_by_destination_port == ((443, 2), (22, 1))

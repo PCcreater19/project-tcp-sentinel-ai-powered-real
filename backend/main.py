@@ -17,7 +17,11 @@ from fastapi.staticfiles import StaticFiles
 import logging
 
 from ml_engine.anomaly_detector import AnomalyDetector
+from backend.api.intelligence import router as intelligence_router
 
+from backend.api.reports import router as reports_router
+from backend.api.threats import router as threats_router
+from backend.api.config import router as config_router
 def create_app(
     database_url: str | None = None,
     model_path: str | Path | None = None,
@@ -58,6 +62,10 @@ def create_app(
     app.include_router(traffic_router)
     app.include_router(alerts_router)
     app.include_router(ml_router)
+    app.include_router(intelligence_router)
+    app.include_router(reports_router)
+    app.include_router(threats_router)
+    app.include_router(config_router)
     dashboard_dir = Path(__file__).resolve().parents[1] / "dashboard"
     app.mount(
         "/static",

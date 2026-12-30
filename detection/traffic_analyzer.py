@@ -10,6 +10,7 @@ from threading import Lock
 from capture.packet_parser import PacketMetadata
 
 
+
 @dataclass(slots=True)
 class _SecondBucket:
     """Aggregated counts for one source IP during one second."""
@@ -21,6 +22,10 @@ class _SecondBucket:
     ack_count: int = 0
     rst_count: int = 0
     destination_ports: set[int] = field(default_factory=set)
+
+    syn_attempts_by_destination_port: dict[int, int] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(slots=True)
@@ -51,6 +56,7 @@ class TrafficWindowSnapshot:
     peak_packets_per_second: float = 0.0
     peak_syn_per_second: float = 0.0
     peak_second: datetime | None = None
+    syn_attempts_by_destination_port: tuple[tuple[int, int], ...] = ()
 
 def _as_utc(value: datetime) -> datetime:
     """Normalize timestamps to timezone-aware UTC."""
@@ -156,16 +162,27 @@ class TrafficAnalyzer:
 
                 has_syn = "S" in flags
                 has_ack = "A" in flags
-
+                
                 if has_syn and has_ack:
                     bucket.syn_ack_count += 1
                 elif has_syn:
                     bucket.syn_count += 1
+                    bucket.syn_attempts_by_destination_port[
+                        destination_port
+                    ] = (
+                        bucket.syn_attempts_by_destination_port.get(
+                            destination_port,
+                            0,
+                        )
+                        + 1
+                    )
 
                 if has_ack:
                     bucket.ack_count += 1
                 if "R" in flags:
                     bucket.rst_count += 1
+
+                
 
             return self._snapshot_locked(source_ip, state, reference_time)
 
@@ -241,6 +258,19 @@ class TrafficAnalyzer:
             }
         )
 
+        syn_attempts_by_port: dict[int, int] = {}
+        for bucket in active_buckets:
+            for port, count in bucket.syn_attempts_by_destination_port.items():
+                syn_attempts_by_port[port] = (
+                    syn_attempts_by_port.get(port, 0) + count
+                )
+
+        attempts_by_port = tuple(
+            sorted(
+                syn_attempts_by_port.items(),
+                key=lambda item: (-item[1], item[0]),
+            )
+        )
         return TrafficWindowSnapshot(
             source_ip=source_ip,
             window_start=window_start,
@@ -268,4 +298,5 @@ class TrafficAnalyzer:
                 peak_second_value,
                 tz=timezone.utc,
             ),
+            syn_attempts_by_destination_port=attempts_by_port,
         )

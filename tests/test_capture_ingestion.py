@@ -6,7 +6,7 @@ import pytest
 from backend.services.capture_ingestion import persist_captured_packet
 from database.database import Database
 from database.models import TrafficRecord
-
+from database.models import DetectionEvent
 from queue import Queue
 
 from backend.services.capture_ingestion import (
@@ -14,7 +14,42 @@ from backend.services.capture_ingestion import (
     consume_next_batch,
     persist_captured_packet,
 ) 
+def test_capture_sink_persists_detection_events() -> None:
+    database = Database("sqlite:///:memory:")
+    database.create_schema()
+    sink = DatabasePacketSink(
+        database,
+        batch_size=100,
+        flush_interval_seconds=60,
+    )
 
+    try:
+        for index in range(30):
+            destination_port = 443 if index < 11 else 1000 + index
+            sink(
+                make_packet(
+                    destination_port=destination_port,
+                    tcp_flags="S",
+                )
+            )
+
+        sink.flush()
+
+        with database.session_scope() as session:
+            events = session.query(DetectionEvent).all()
+
+        categories = {event.category for event in events}
+        assert categories == {
+            "port_scan_indicator",
+            "syn_rate_indicator",
+            "connection_burst_indicator",
+            "repeated_connection_indicator",
+        }
+        assert len(events) == 4
+        assert sink.stats.detection_events_persisted == 4
+        assert sink.stats.pending_detection_events == 0
+    finally:
+        database.close()
 def test_database_sink_updates_traffic_analyzer() -> None:
     database = Database("sqlite:///:memory:")
     database.create_schema()
@@ -41,7 +76,7 @@ def test_database_sink_updates_traffic_analyzer() -> None:
     finally:
         database.close()
 
-        
+
 def test_database_sink_batches_records_and_flushes_remainder() -> None:
     database = Database("sqlite:///:memory:")
     database.create_schema()

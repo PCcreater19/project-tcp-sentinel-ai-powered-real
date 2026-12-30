@@ -8,7 +8,13 @@ def test_dashboard_and_assets_are_served() -> None:
         page = client.get("/")
         css = client.get("/static/styles.css")
         javascript = client.get("/static/app.js")
-        
+    threats_page = client.get("/static/threats.html")
+    threats_css = client.get("/static/threats.css")
+    threats_js = client.get("/static/threats.js")
+
+    assert threats_page.status_code == 200
+    assert threats_css.status_code == 200
+    assert threats_js.status_code == 200
 
     assert page.status_code == 200
     assert "TCP SENTINEL" in page.text
