@@ -15,6 +15,8 @@ from threading import Lock
 from time import monotonic
 
 from detection.traffic_analyzer import TrafficAnalyzer
+from backend.services.detection_service import persist_detection_events
+from detection.pipeline import DetectionPipeline, DetectionResult
 
 class PacketMetadataLike(Protocol):
     """Fields the capture parser must provide."""
@@ -159,7 +161,9 @@ class IngestionStats:
     batches_persisted: int
     pending_packets: int
     failed_batches: int
-
+    detection_events_persisted: int = 0
+    pending_detection_events: int = 0
+    failed_detection_batches: int = 0
 
 class DatabasePacketSink:
     """Analyze metadata and persist it in bounded database batches."""
@@ -171,6 +175,7 @@ class DatabasePacketSink:
         batch_size: int = 100,
         flush_interval_seconds: float = 1.0,
         analyzer: TrafficAnalyzer | None = None,
+        detection_pipeline: DetectionPipeline | None = None,
     ) -> None:
         if not 1 <= batch_size <= 1000:
             raise ValueError("batch_size must be between 1 and 1000")
@@ -187,15 +192,29 @@ class DatabasePacketSink:
         self._packets_persisted = 0
         self._batches_persisted = 0
         self._failed_batches = 0
+        self._detection_pipeline = detection_pipeline or DetectionPipeline()
+        self._pending_detections: list[DetectionResult] = []
+        self._detection_events_persisted = 0
+        self._failed_detection_batches = 0
 
     def __call__(self, packet: PacketMetadataLike) -> None:
-        """Analyze one record and buffer it for database storage."""
+        """Analyze one record, detect indicators, and buffer it for storage."""
         with self._lock:
+            # Retry an earlier failed event write before accepting more work.
+            if self._pending_detections:
+                self._flush_detection_events_locked()
+
             if len(self._pending) >= self._batch_size:
                 self._flush_locked()
 
-            self._analyzer.record_packet(packet)
+            snapshot = self._analyzer.record_packet(packet)
             self._pending.append(packet)
+
+            if snapshot is not None:
+                self._pending_detections.extend(
+                    self._detection_pipeline.evaluate(snapshot)
+                )
+                self._flush_detection_events_locked()
 
             elapsed = monotonic() - self._last_flush_at
             if (
@@ -205,8 +224,9 @@ class DatabasePacketSink:
                 self._flush_locked()
 
     def flush(self) -> None:
-        """Persist the remaining records, usually during shutdown."""
+        """Persist remaining detection events and traffic records."""
         with self._lock:
+            self._flush_detection_events_locked()
             self._flush_locked()
 
     @property
@@ -223,6 +243,11 @@ class DatabasePacketSink:
                 batches_persisted=self._batches_persisted,
                 pending_packets=len(self._pending),
                 failed_batches=self._failed_batches,
+                detection_events_persisted=(
+                    self._detection_events_persisted
+                ),
+                pending_detection_events=len(self._pending_detections),
+                failed_detection_batches=self._failed_detection_batches,
             )
 
     def _flush_locked(self) -> None:
@@ -240,3 +265,20 @@ class DatabasePacketSink:
         self._packets_persisted += written
         self._batches_persisted += 1
         self._last_flush_at = monotonic()
+
+    def _flush_detection_events_locked(self) -> None:
+        """Persist pending indicators and retain them if the write fails."""
+        if not self._pending_detections:
+            return
+
+        try:
+            written = persist_detection_events(
+                self._database,
+                self._pending_detections,
+            )
+        except Exception:
+            self._failed_detection_batches += 1
+            raise
+
+        self._detection_events_persisted += written
+        self._pending_detections.clear()

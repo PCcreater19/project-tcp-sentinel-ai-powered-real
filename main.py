@@ -15,7 +15,11 @@ from capture.packet_parser import PacketMetadata
 from database.database import Database
 
 from datetime import datetime, timezone
-
+from backend.services.capture_ingestion import DatabasePacketSink
+from backend.services.detection_config_service import (
+    build_detection_pipeline,
+    get_detection_config,
+)
 def build_parser() -> argparse.ArgumentParser:
     """Create command-line options for an authorized local capture."""
     parser = argparse.ArgumentParser(
@@ -53,6 +57,7 @@ def run_capture(
     try:
         database.create_schema()
         sink = DatabasePacketSink(database)
+        
 
         def write_packet(metadata: PacketMetadata) -> None:
             sink(metadata)
