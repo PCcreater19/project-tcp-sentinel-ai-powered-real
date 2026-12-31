@@ -3,210 +3,341 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TCP Sentinel | Security Operations</title>
+  <meta name="theme-color" content="#030405">
+  <title>TCP Sentinel | Network Overview</title>
+
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/soc-design-system.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="TCP Sentinel home">
-      <span class="brand-mark">TS</span>
-      <span>
-        <strong>TCP SENTINEL</strong>
-        <small>Network security monitor</small>
-      </span>
-    </a>
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
 
-    <div class="topbar-actions">
-      <span id="apiStatus" class="connection-status">Checking API</span>
-
-      <button id="refreshButton" class="button button-secondary" type="button">
-        Refresh
-      </button>
-
-      <a class="button button-secondary" href="/static/threats.html">
-        Threat analysis
+  <div class="soc-shell">
+    <aside class="soc-sidebar">
+      <a class="soc-brand" href="/" aria-label="TCP Sentinel Overview">
+        <span class="soc-brand-mark" aria-hidden="true">TS</span>
+        <span class="soc-brand-copy">
+          <strong>TCP SENTINEL</strong>
+          <small>Security operations</small>
+        </span>
       </a>
 
-      <a
-        class="button button-secondary"
-        href="http://localhost:5173/"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Secure Chat
-      </a>
-    </div>
-  </header>
+      <nav class="soc-navigation" aria-label="Main navigation">
+        <p class="soc-nav-heading">MAIN</p>
+        <a class="soc-nav-link is-active" href="/" aria-current="page">
+          <span class="soc-nav-icon" aria-hidden="true">◫</span>
+          <span>Overview</span>
+        </a>
+        <a class="soc-nav-link" href="#network-monitoring">
+          <span class="soc-nav-icon" aria-hidden="true">⌁</span>
+          <span>Network Monitoring</span>
+        </a>
+        <a class="soc-nav-link" href="/static/threats.html">
+          <span class="soc-nav-icon" aria-hidden="true">◇</span>
+          <span>Threat Analysis</span>
+        </a>
+        <a class="soc-nav-link" href="#ai-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">✳</span>
+          <span>AI Intelligence</span>
+        </a>
+        <a class="soc-nav-link" href="/static/threats.html#ip-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">◎</span>
+          <span>IP Reputation</span>
+        </a>
+        <a class="soc-nav-link" href="/static/threats.html#risk-analysis">
+          <span class="soc-nav-icon" aria-hidden="true">▤</span>
+          <span>Risk Analysis</span>
+        </a>
 
-  <main class="page">
-    <section class="page-heading">
-      <div>
-        <p class="eyebrow">SECURITY OPERATIONS</p>
-        <h1>Network overview</h1>
-        <p class="muted">Traffic and alert indicators from the local TCP Sentinel API.</p>
+        <p class="soc-nav-heading">COMMUNICATION</p>
+        <a class="soc-nav-link" href="http://localhost:5173/">
+          <span class="soc-nav-icon" aria-hidden="true">▣</span>
+          <span>Secure Chat</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:5173/#peer-verification">
+          <span class="soc-nav-icon" aria-hidden="true">✓</span>
+          <span>Peer Verification</span>
+        </a>
+
+        <p class="soc-nav-heading">PREFERENCES</p>
+        <a class="soc-nav-link" href="#appearance">
+          <span class="soc-nav-icon" aria-hidden="true">◐</span>
+          <span>Appearance</span>
+        </a>
+        <a class="soc-nav-link" href="#settings">
+          <span class="soc-nav-icon" aria-hidden="true">⚙</span>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      <div class="soc-sidebar-footer">
+        <span class="soc-status-dot" aria-hidden="true"></span>
+        <span>Local monitoring workspace</span>
       </div>
-      <p id="lastUpdated" class="muted">Waiting for data…</p>
-    </section>
+    </aside>
 
-    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
-
-    <section class="metric-grid" aria-label="Overview metrics">
-      <article class="metric-card">
-        <p>Packets · last minute</p>
-        <strong id="totalPackets">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>Total alerts</p>
-        <strong id="totalAlerts">—</strong>
-      </article>
-      <article class="metric-card metric-critical">
-        <p>Critical alerts</p>
-        <strong id="criticalAlerts">—</strong>
-      </article>
-      <article class="metric-card metric-high">
-        <p>High alerts</p>
-        <strong id="highAlerts">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>Active source IPs · last minute</p>
-        <strong id="uniqueSources">—</strong>
-      </article>
-    </section>
-
-    <section class="content-grid">
-      <article class="panel chart-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">OBSERVED RECORDS</p>
-            <h2>Traffic timeline</h2>
-          </div>
-          <span class="muted">Latest 500 records</span>
+    <main class="soc-main">
+      <header class="soc-topbar">
+        <div class="soc-breadcrumb">
+          <span>Security</span>
+          <span aria-hidden="true">/</span>
+          <strong>Overview</strong>
         </div>
-        <canvas
-          id="trafficChart"
-          height="220"
-          aria-label="Packet counts across the latest captured record times"
-          role="img">
-        </canvas>
-      </article>
 
-      <article class="panel">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">SOURCE ACTIVITY</p>
-            <h2>Top sources</h2>
-          </div>
-        </div>
-        <ul id="topSources" class="source-list"></ul>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">MACHINE LEARNING</p>
-          <h2>Anomaly candidates</h2>
-        </div>
-        <span id="mlStatus" class="connection-status">Checking model</span>
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Window</th>
-              <th>Source</th>
-              <th>Model score</th>
-              <th>Largest feature deviations</th>
-            </tr>
-          </thead>
-          <tbody id="anomalyRows"></tbody>
-        </table>
-      </div>
-      <p id="anomalyCount" class="muted table-footnote"></p>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">RECENT ACTIVITY</p>
-          <h2>TCP traffic records</h2>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Source</th>
-              <th>Destination</th>
-              <th>Ports</th>
-              <th>Flags</th>
-              <th>Bytes</th>
-            </tr>
-          </thead>
-          <tbody id="trafficRows"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading alert-heading">
-        <div>
-          <p class="eyebrow">REVIEW QUEUE</p>
-          <h2>Security alerts</h2>
-        </div>
-        <div class="filters">
-          <input
-            id="alertSearch"
-            type="search"
-            placeholder="Search alerts"
-            aria-label="Search alerts">
-          <select id="severityFilter" aria-label="Filter by severity">
-            <option value="">All severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-          <select id="statusFilter" aria-label="Filter by status">
-            <option value="">All statuses</option>
-            <option value="new">New</option>
-            <option value="acknowledged">Acknowledged</option>
-            <option value="resolved">Resolved</option>
-            <option value="false_positive">False positive</option>
-          </select>
-          <button id="applyFilters" class="button button-secondary" type="button">
-            Apply
+        <div class="soc-topbar-actions">
+          <span id="apiStatus" class="status-pill connection-status">
+            Checking API
+          </span>
+          <span id="lastUpdated" class="muted">Waiting for data…</span>
+          <a class="button secondary" href="#security-alerts">Alerts</a>
+          <a class="soc-icon-button" href="#settings" aria-label="Settings">⚙</a>
+          <button id="refreshButton" class="button secondary" type="button">
+            Refresh
+          </button>
+          <button
+            id="snowToggle"
+            class="button secondary"
+            type="button"
+            aria-pressed="false"
+            aria-label="Turn snowfall on or off">
+            Snow: Off
           </button>
         </div>
-      </div>
+      </header>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Severity</th>
-              <th>Category</th>
-              <th>Source</th>
-              <th>Risk</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="alertRows"></tbody>
-        </table>
+      <div class="soc-content page">
+        <section class="page-heading">
+          <div>
+            <p class="eyebrow">SECURITY OPERATIONS</p>
+            <h1>Network overview</h1>
+            <p class="subtitle">
+              Live view of recorded TCP traffic, alert activity, and anomaly
+              candidates from the Sentinel API.
+            </p>
+          </div>
+        </section>
+
+        <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+        <section class="metric-grid" aria-label="Overview metrics">
+          <article class="metric-card">
+            <p>Packets · last minute</p>
+            <strong id="totalPackets">—</strong>
+          </article>
+          <article class="metric-card">
+            <p>Total alerts</p>
+            <strong id="totalAlerts">—</strong>
+          </article>
+          <article class="metric-card metric-critical">
+            <p>Critical alerts</p>
+            <strong id="criticalAlerts">—</strong>
+          </article>
+          <article class="metric-card metric-high">
+            <p>High alerts</p>
+            <strong id="highAlerts">—</strong>
+          </article>
+          <article class="metric-card">
+            <p>Active source IPs · last minute</p>
+            <strong id="uniqueSources">—</strong>
+          </article>
+        </section>
+
+        <section id="network-monitoring" class="content-grid">
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">OBSERVED RECORDS</p>
+                <h2>Traffic timeline</h2>
+              </div>
+              <span class="muted">Latest 500 records</span>
+            </div>
+
+            <div class="chart-stage" id="trafficChartStage">
+              <canvas
+                id="trafficChart"
+                height="230"
+                aria-label="Packet counts across captured record times"
+                aria-describedby="trafficTooltip"
+                role="img"></canvas>
+              <div
+                id="trafficTooltip"
+                class="chart-tooltip"
+                role="status"
+                hidden></div>
+            </div>
+          </article>
+
+          <article class="panel source-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">SOURCE ACTIVITY</p>
+                <h2>Top sources</h2>
+              </div>
+              <span class="panel-chip">Recent window</span>
+            </div>
+            <ul id="topSources" class="source-list"></ul>
+          </article>
+        </section>
+
+        <section id="latest-security-events" class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">LATEST SECURITY EVENTS</p>
+              <h2>Recent alert activity</h2>
+            </div>
+            <a class="button secondary" href="#security-alerts">View all alerts</a>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Severity</th>
+                  <th>Detection</th>
+                  <th>Source IP</th>
+                  <th>Risk score</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="latestSecurityRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="ai-intelligence" class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">MACHINE LEARNING</p>
+              <h2>Anomaly candidates</h2>
+              <p class="panel-description">
+                Model-relative indicators for analyst review.
+              </p>
+            </div>
+            <span id="mlStatus" class="status-pill">Checking model</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Window</th>
+                  <th>Source</th>
+                  <th>Model score</th>
+                  <th>Largest feature deviations</th>
+                </tr>
+              </thead>
+              <tbody id="anomalyRows"></tbody>
+            </table>
+          </div>
+          <p id="anomalyCount" class="muted table-footnote"></p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">NETWORK MONITORING</p>
+              <h2>TCP traffic records</h2>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Source</th>
+                  <th>Destination</th>
+                  <th>Ports</th>
+                  <th>Flags</th>
+                  <th>Bytes</th>
+                </tr>
+              </thead>
+              <tbody id="trafficRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="security-alerts" class="panel">
+          <div class="panel-heading alert-heading">
+            <div>
+              <p class="eyebrow">REVIEW QUEUE</p>
+              <h2>Security alerts</h2>
+            </div>
+
+            <div class="filters">
+              <input
+                id="alertSearch"
+                type="search"
+                placeholder="Search alerts"
+                aria-label="Search alerts">
+              <select id="severityFilter" aria-label="Filter by severity">
+                <option value="">All severities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+              <select id="statusFilter" aria-label="Filter by status">
+                <option value="">All statuses</option>
+                <option value="new">New</option>
+                <option value="acknowledged">Acknowledged</option>
+                <option value="resolved">Resolved</option>
+                <option value="false_positive">False positive</option>
+              </select>
+              <button id="applyFilters" class="button secondary" type="button">
+                Apply
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Severity</th>
+                  <th>Category</th>
+                  <th>Source</th>
+                  <th>Risk</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="alertRows"></tbody>
+            </table>
+          </div>
+          <p id="alertCount" class="muted table-footnote"></p>
+        </section>
+
+        <section class="content-grid preferences-grid">
+          <article id="appearance" class="panel">
+            <p class="eyebrow">PREFERENCES</p>
+            <h2>Appearance</h2>
+            <p class="muted">
+              Professional SOC theme. Snowfall is a visual effect only and
+              does not affect monitoring or detection.
+            </p>
+          </article>
+
+          <article id="settings" class="panel">
+            <p class="eyebrow">SYSTEM</p>
+            <h2>Dashboard settings</h2>
+            <p class="muted">
+              Data comes from the local Sentinel API. The dashboard refreshes
+              automatically every five seconds.
+            </p>
+          </article>
+        </section>
       </div>
-      <p id="alertCount" class="muted table-footnote"></p>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <dialog id="alertDialog" class="alert-dialog">
     <div class="dialog-heading">
       <h2>Alert details</h2>
-      <button id="closeDialog" class="button button-secondary" type="button">
+      <button id="closeDialog" class="button secondary" type="button">
         Close
       </button>
     </div>

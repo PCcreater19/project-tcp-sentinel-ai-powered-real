@@ -3,157 +3,282 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TCP Sentinel | Threat analysis</title>
+  <meta name="theme-color" content="#030405">
+  <title>TCP Sentinel | Threat Analysis</title>
+
   <link rel="stylesheet" href="/static/threats.css">
+  <link rel="stylesheet" href="/static/soc-design-system.css">
   <script src="/static/threats.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Back to TCP Sentinel overview">
-      <span class="brand-mark">TS</span>
-      <span>
-        <strong>TCP SENTINEL</strong>
-        <small>Threat analysis and reports</small>
-      </span>
-    </a>
-    <div class="topbar-actions">
-      <span id="apiStatus" class="status-pill">Connecting</span>
-      <a class="button secondary" href="/">Overview</a>
-      <button id="refreshButton" class="button secondary" type="button">
-        Refresh
-      </button>
-    </div>
-  </header>
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
 
-  <main class="page">
-    <section class="page-heading">
-      <div>
-        <p class="eyebrow">SECURITY OPERATIONS</p>
-        <h1>Threat analysis</h1>
-        <p class="muted">Stored traffic, detection indicators, reputation, and incidents.</p>
+  <div class="soc-shell">
+    <aside class="soc-sidebar">
+      <a class="soc-brand" href="/" aria-label="TCP Sentinel Overview">
+        <span class="soc-brand-mark" aria-hidden="true">TS</span>
+        <span class="soc-brand-copy">
+          <strong>TCP SENTINEL</strong>
+          <small>Security operations</small>
+        </span>
+      </a>
+
+      <nav class="soc-navigation" aria-label="Main navigation">
+        <p class="soc-nav-heading">MAIN</p>
+        <a class="soc-nav-link" href="/">
+          <span class="soc-nav-icon" aria-hidden="true">◫</span>
+          <span>Overview</span>
+        </a>
+        <a class="soc-nav-link" href="/#network-monitoring">
+          <span class="soc-nav-icon" aria-hidden="true">⌁</span>
+          <span>Network Monitoring</span>
+        </a>
+        <a class="soc-nav-link is-active" href="/static/threats.html" aria-current="page">
+          <span class="soc-nav-icon" aria-hidden="true">◇</span>
+          <span>Threat Analysis</span>
+        </a>
+        <a class="soc-nav-link" href="/#ai-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">✳</span>
+          <span>AI Intelligence</span>
+        </a>
+        <a class="soc-nav-link" href="#ip-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">◎</span>
+          <span>IP Reputation</span>
+        </a>
+        <a class="soc-nav-link" href="#risk-analysis">
+          <span class="soc-nav-icon" aria-hidden="true">▤</span>
+          <span>Risk Analysis</span>
+        </a>
+
+        <p class="soc-nav-heading">COMMUNICATION</p>
+        <a class="soc-nav-link" href="http://localhost:5173/">
+          <span class="soc-nav-icon" aria-hidden="true">▣</span>
+          <span>Secure Chat</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:5173/#peer-verification">
+          <span class="soc-nav-icon" aria-hidden="true">✓</span>
+          <span>Peer Verification</span>
+        </a>
+
+        <p class="soc-nav-heading">PREFERENCES</p>
+        <a class="soc-nav-link" href="/#appearance">
+          <span class="soc-nav-icon" aria-hidden="true">◐</span>
+          <span>Appearance</span>
+        </a>
+        <a class="soc-nav-link" href="/#settings">
+          <span class="soc-nav-icon" aria-hidden="true">⚙</span>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      <div class="soc-sidebar-footer">
+        <span class="soc-status-dot" aria-hidden="true"></span>
+        <span>Local monitoring workspace</span>
       </div>
-    </section>
+    </aside>
 
-    <p id="pageMessage" class="message" role="status" hidden></p>
-
-    <section class="metric-grid" aria-label="Threat summary">
-      <article class="metric-card">
-        <p>Total alerts</p>
-        <strong id="totalAlerts">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>Critical alerts</p>
-        <strong id="criticalAlerts">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>High alerts</p>
-        <strong id="highAlerts">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>Detection events</p>
-        <strong id="detectionEvents">—</strong>
-      </article>
-      <article class="metric-card">
-        <p>Source IPs</p>
-        <strong id="uniqueSources">—</strong>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">SOURCE IP</p>
-          <h2>Analyze an address</h2>
+    <main class="soc-main">
+      <header class="soc-topbar">
+        <div class="soc-breadcrumb">
+          <span>Security</span>
+          <span aria-hidden="true">/</span>
+          <strong>Threat Analysis</strong>
         </div>
-      </div>
 
-      <form id="sourceForm" class="form-row">
-        <label for="sourceIp">IPv4 or IPv6 address</label>
-        <input
-          id="sourceIp"
-          name="sourceIp"
-          type="text"
-          placeholder="192.0.2.10"
-          required>
-        <button class="button primary" type="submit">Analyze</button>
-        <button id="lookupButton" class="button secondary" type="button">
-          Check reputation
-        </button>
-      </form>
+        <div class="soc-topbar-actions">
+          <span id="apiStatus" class="status-pill" role="status">Connecting</span>
+          <button id="refreshButton" class="button secondary" type="button">
+            Refresh
+          </button>
+          <button
+            id="snowToggle"
+            class="button secondary"
+            type="button"
+            aria-pressed="false"
+            aria-label="Turn snowfall on or off">
+            Snow: Off
+          </button>
+        </div>
+      </header>
 
-      <p id="sourceMessage" class="muted" role="status"></p>
-      <div id="sourceResults" hidden>
-        <div class="metric-grid compact-grid">
+      <div class="soc-content page">
+        <section class="page-heading">
+          <div>
+            <p class="eyebrow">SECURITY OPERATIONS</p>
+            <h1>Threat analysis</h1>
+            <p class="subtitle">
+              Review recorded alert activity, investigate source IPs, check
+              available reputation data, and prepare incident reports.
+            </p>
+          </div>
+        </section>
+
+        <p id="pageMessage" class="message" role="status" hidden></p>
+
+        <section class="metric-grid threat-metrics" aria-label="Threat statistics">
           <article class="metric-card">
-            <p>Packets</p>
-            <strong id="sourcePackets">—</strong>
+            <p>Total alerts</p>
+            <strong id="totalAlerts">—</strong>
+          </article>
+          <article class="metric-card metric-critical">
+            <p>Critical alerts</p>
+            <strong id="criticalAlerts">—</strong>
+          </article>
+          <article class="metric-card metric-high">
+            <p>High alerts</p>
+            <strong id="highAlerts">—</strong>
           </article>
           <article class="metric-card">
-            <p>Bytes</p>
-            <strong id="sourceBytes">—</strong>
+            <p>Detection events</p>
+            <strong id="detectionEvents">—</strong>
           </article>
           <article class="metric-card">
-            <p>Unique destination ports</p>
-            <strong id="sourcePorts">—</strong>
+            <p>Source IPs</p>
+            <strong id="uniqueSources">—</strong>
           </article>
-          <article class="metric-card">
-            <p>Last seen</p>
-            <strong id="sourceLastSeen" class="small-value">—</strong>
-          </article>
-        </div>
+        </section>
 
-        <div class="subgrid">
-          <section>
-            <h3>Top destination ports</h3>
-            <div id="portResults" class="table-wrap"></div>
-          </section>
-          <section>
-            <h3>Latest reputation result</h3>
-            <p id="reputationResult" class="muted">No stored result.</p>
-          </section>
-        </div>
+        <section id="ip-intelligence" class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">IP INTELLIGENCE</p>
+              <h2>Investigate a source address</h2>
+              <p class="panel-description">
+                Results reflect traffic and intelligence records available to this API.
+              </p>
+            </div>
+          </div>
 
-        <div class="subgrid">
-          <section>
-            <h3>Recent alerts</h3>
-            <div id="alertResults" class="table-wrap"></div>
-          </section>
-          <section>
-            <h3>Recent detection events</h3>
-            <div id="detectionResults" class="table-wrap"></div>
-          </section>
-        </div>
+          <form id="sourceForm" class="source-form">
+            <label for="sourceIp">IPv4 or IPv6 address</label>
+            <input
+              id="sourceIp"
+              name="sourceIp"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              placeholder="Enter a source IP"
+              required>
+            <button class="button primary" type="submit">Analyze IP</button>
+            <button id="lookupButton" class="button secondary" type="button">
+              Check reputation
+            </button>
+          </form>
+
+          <p id="sourceMessage" class="muted form-message" role="status"></p>
+
+          <div id="sourceResults" hidden>
+            <div class="metric-grid compact-grid source-metrics">
+              <article class="metric-card">
+                <p>Packets observed</p>
+                <strong id="sourcePackets">—</strong>
+              </article>
+              <article class="metric-card">
+                <p>Bytes observed</p>
+                <strong id="sourceBytes">—</strong>
+              </article>
+              <article class="metric-card">
+                <p>Destination ports</p>
+                <strong id="sourcePorts">—</strong>
+              </article>
+              <article class="metric-card">
+                <p>Last seen</p>
+                <strong id="sourceLastSeen" class="small-value">—</strong>
+              </article>
+              <article id="risk-analysis" class="metric-card risk-card">
+                <p>Highest stored alert risk</p>
+                <strong id="sourceRiskScore">—</strong>
+                <span id="sourceRiskCategory" class="risk-label">No scored alert</span>
+              </article>
+            </div>
+
+            <div class="subgrid">
+              <section class="result-section">
+                <div class="section-heading">
+                  <div>
+                    <p class="eyebrow">TRAFFIC BREAKDOWN</p>
+                    <h3>Top destination ports</h3>
+                  </div>
+                </div>
+                <div id="portResults" class="table-wrap"></div>
+              </section>
+
+              <section class="result-section">
+                <div class="section-heading">
+                  <div>
+                    <p class="eyebrow">REPUTATION</p>
+                    <h3>Latest lookup result</h3>
+                  </div>
+                </div>
+                <p id="reputationResult" class="reputation-result">
+                  No stored reputation lookup.
+                </p>
+              </section>
+            </div>
+
+            <div class="subgrid detection-history">
+              <section class="result-section">
+                <div class="section-heading">
+                  <div>
+                    <p class="eyebrow">ALERT HISTORY</p>
+                    <h3>Recent alerts for this source</h3>
+                  </div>
+                </div>
+                <div id="alertResults" class="table-wrap"></div>
+              </section>
+
+              <section class="result-section">
+                <div class="section-heading">
+                  <div>
+                    <p class="eyebrow">DETECTION HISTORY</p>
+                    <h3>Recent detection events</h3>
+                  </div>
+                </div>
+                <div id="detectionResults" class="table-wrap"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section id="incident-management" class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">INCIDENT MANAGEMENT</p>
+              <h2>Generate an incident report</h2>
+              <p class="panel-description">
+                Choose the report period to summarize recorded alerts.
+              </p>
+            </div>
+          </div>
+
+          <form id="reportForm" class="report-form">
+            <label>
+              Report title
+              <input id="reportTitle" type="text" maxlength="200" required>
+            </label>
+            <label>
+              Period start
+              <input id="periodStart" type="datetime-local" required>
+            </label>
+            <label>
+              Period end
+              <input id="periodEnd" type="datetime-local" required>
+            </label>
+            <button class="button primary" type="submit">Generate report</button>
+          </form>
+
+          <p id="reportMessage" class="muted form-message" role="status"></p>
+
+          <div class="section-heading reports-heading">
+            <div>
+              <p class="eyebrow">REPORT ARCHIVE</p>
+              <h3>Recent reports</h3>
+            </div>
+          </div>
+          <div id="reportResults" class="table-wrap"></div>
+        </section>
       </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">INCIDENT MANAGEMENT</p>
-          <h2>Generate a report</h2>
-        </div>
-      </div>
-
-      <form id="reportForm" class="report-form">
-        <label>
-          Report title
-          <input id="reportTitle" type="text" maxlength="200" required>
-        </label>
-        <label>
-          Period start
-          <input id="periodStart" type="datetime-local" required>
-        </label>
-        <label>
-          Period end
-          <input id="periodEnd" type="datetime-local" required>
-        </label>
-        <button class="button primary" type="submit">Generate report</button>
-      </form>
-
-      <p id="reportMessage" class="muted" role="status"></p>
-      <h3>Recent reports</h3>
-      <div id="reportResults" class="table-wrap"></div>
-    </section>
-  </main>
+    </main>
+  </div>
 </body>
 </html>

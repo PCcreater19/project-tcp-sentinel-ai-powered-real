@@ -1,3 +1,5 @@
+"use strict";
+
 const elements = {
   apiStatus: document.querySelector("#apiStatus"),
   lastUpdated: document.querySelector("#lastUpdated"),
@@ -9,9 +11,12 @@ const elements = {
   uniqueSources: document.querySelector("#uniqueSources"),
   trafficRows: document.querySelector("#trafficRows"),
   alertRows: document.querySelector("#alertRows"),
+  latestSecurityRows: document.querySelector("#latestSecurityRows"),
   alertCount: document.querySelector("#alertCount"),
   topSources: document.querySelector("#topSources"),
   trafficChart: document.querySelector("#trafficChart"),
+  trafficChartStage: document.querySelector("#trafficChartStage"),
+  trafficTooltip: document.querySelector("#trafficTooltip"),
   alertSearch: document.querySelector("#alertSearch"),
   severityFilter: document.querySelector("#severityFilter"),
   statusFilter: document.querySelector("#statusFilter"),
@@ -20,25 +25,82 @@ const elements = {
   mlStatus: document.querySelector("#mlStatus"),
   anomalyRows: document.querySelector("#anomalyRows"),
   anomalyCount: document.querySelector("#anomalyCount"),
+  refreshButton: document.querySelector("#refreshButton"),
+  applyFilters: document.querySelector("#applyFilters"),
+  closeDialog: document.querySelector("#closeDialog"),
+  snowToggle: document.querySelector("#snowToggle"),
+  snowCanvas: document.querySelector("#snowCanvas"),
 };
+
+const requiredElements = [
+  "apiStatus",
+  "lastUpdated",
+  "errorBanner",
+  "totalPackets",
+  "totalAlerts",
+  "criticalAlerts",
+  "highAlerts",
+  "uniqueSources",
+  "trafficRows",
+  "alertRows",
+  "latestSecurityRows",
+  "alertCount",
+  "topSources",
+  "trafficChart",
+  "trafficChartStage",
+  "trafficTooltip",
+  "alertSearch",
+  "severityFilter",
+  "statusFilter",
+  "alertDialog",
+  "alertDetails",
+  "mlStatus",
+  "anomalyRows",
+  "anomalyCount",
+  "refreshButton",
+  "applyFilters",
+  "closeDialog",
+  "snowToggle",
+  "snowCanvas",
+];
+
+for (const name of requiredElements) {
+  if (!elements[name]) {
+    throw new Error(`Dashboard is missing the required element: ${name}`);
+  }
+}
 
 let refreshInProgress = false;
 let latestTrafficRecords = [];
+let chartBuckets = [];
+let chartGeometry = { left: 42, plotWidth: 1 };
+let snowEnabled = false;
+let snowFrame = null;
+let snowflakes = [];
+let snowContext = null;
+
+const SNOW_COOKIE = "tcp_sentinel_snow";
+const SNOW_STORAGE_KEY = "tcp-sentinel-dashboard-snow-enabled";
 
 async function fetchJson(path, options = {}) {
   const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
   });
 
   if (!response.ok) {
     let detail = `${response.status} ${response.statusText}`;
+
     try {
       const body = await response.json();
       if (body.detail) detail = body.detail;
     } catch {
-      // Keep the HTTP status text when the response is not JSON.
+      // Keep the HTTP status text for a non-JSON error response.
     }
+
     throw new Error(detail);
   }
 
@@ -46,20 +108,29 @@ async function fetchJson(path, options = {}) {
 }
 
 function setText(element, value) {
-  element.textContent = String(value);
+  element.textContent = value == null ? "—" : String(value);
 }
 
 function formatTime(value) {
   if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString();
+
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
+function formatClock(value) {
+  if (!value) return "—";
+
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 function createCell(text, className = "") {
   const cell = document.createElement("td");
   if (className) cell.className = className;
-  cell.textContent = text ?? "—";
+  cell.textContent = text == null || text === "" ? "—" : String(text);
   return cell;
 }
 
@@ -68,6 +139,7 @@ function renderTrafficRows(records) {
 
   for (const record of records.slice(0, 20)) {
     const row = document.createElement("tr");
+
     row.append(
       createCell(formatTime(record.captured_at)),
       createCell(record.source_ip),
@@ -76,6 +148,7 @@ function renderTrafficRows(records) {
       createCell(record.tcp_flags || "—"),
       createCell(record.packet_size),
     );
+
     elements.trafficRows.append(row);
   }
 
@@ -91,7 +164,7 @@ function renderTrafficRows(records) {
 function renderTopSources(sources) {
   elements.topSources.replaceChildren();
 
-  if (sources.length === 0) {
+  if (!Array.isArray(sources) || sources.length === 0) {
     const item = document.createElement("li");
     item.className = "muted";
     item.textContent = "No source activity in this window.";
@@ -99,7 +172,7 @@ function renderTopSources(sources) {
     return;
   }
 
-  for (const source of sources) {
+  for (const source of sources.slice(0, 6)) {
     const item = document.createElement("li");
     item.className = "source-item";
 
@@ -114,101 +187,233 @@ function renderTopSources(sources) {
   }
 }
 
+function buildChartBuckets(records, bucketCount = 12) {
+  const validRecords = records
+    .map((record) => ({
+      timestamp: new Date(record.captured_at).getTime(),
+    }))
+    .filter((record) => Number.isFinite(record.timestamp));
+
+  if (validRecords.length === 0) return [];
+
+  let minimum = Math.min(...validRecords.map((item) => item.timestamp));
+  let maximum = Math.max(...validRecords.map((item) => item.timestamp));
+
+  if (minimum === maximum) {
+    minimum -= 30_000;
+    maximum += 30_000;
+  }
+
+  const duration = maximum - minimum;
+  const buckets = Array.from({ length: bucketCount }, (_, index) => ({
+    count: 0,
+    start: minimum + (duration * index) / bucketCount,
+    end: minimum + (duration * (index + 1)) / bucketCount,
+  }));
+
+  for (const record of validRecords) {
+    const index = Math.min(
+      bucketCount - 1,
+      Math.floor(((record.timestamp - minimum) / duration) * bucketCount),
+    );
+    buckets[index].count += 1;
+  }
+
+  return buckets;
+}
+
 function renderTimeline(records) {
   const canvas = elements.trafficChart;
   const context = canvas.getContext("2d");
   if (!context) return;
 
-  const ratio = window.devicePixelRatio || 1;
-  const width = Math.max(canvas.clientWidth, 300);
-  const height = 220;
+  const width = Math.max(canvas.clientWidth, 320);
+  const height = 230;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
-  canvas.width = width * ratio;
-  canvas.height = height * ratio;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
 
-  const left = 36;
+  const left = 42;
   const right = 12;
   const top = 14;
-  const bottom = 28;
+  const bottom = 30;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
 
-  context.strokeStyle = "#26384c";
-  context.fillStyle = "#91a2b7";
-  context.font = "11px Segoe UI, Arial, sans-serif";
+  chartGeometry = { left, plotWidth };
+  chartBuckets = buildChartBuckets(records);
+
+  context.font = "10px Segoe UI, Arial, sans-serif";
+  context.lineWidth = 1;
+
+  if (chartBuckets.length === 0) {
+    context.fillStyle = "#94A3B8";
+    context.fillText("No timestamped traffic records to chart", left, top + 24);
+    return;
+  }
+
+  const peak = Math.max(...chartBuckets.map((bucket) => bucket.count), 1);
 
   for (let line = 0; line <= 3; line += 1) {
     const y = top + (plotHeight * line) / 3;
+    const value = Math.round((peak * (3 - line)) / 3);
+
+    context.strokeStyle = "#20262E";
     context.beginPath();
     context.moveTo(left, y);
     context.lineTo(width - right, y);
     context.stroke();
+
+    context.fillStyle = "#94A3B8";
+    context.textAlign = "right";
+    context.fillText(String(value), left - 8, y + 3);
   }
 
-  if (records.length === 0) {
-    context.fillText("No traffic records to chart", left + 8, top + 28);
-    return;
+  const points = chartBuckets.map((bucket, index) => ({
+    x: left + (plotWidth * index) / (chartBuckets.length - 1),
+    y: top + plotHeight - (bucket.count / peak) * plotHeight,
+  }));
+
+  context.beginPath();
+  context.moveTo(points[0].x, top + plotHeight);
+  for (const point of points) context.lineTo(point.x, point.y);
+  context.lineTo(points[points.length - 1].x, top + plotHeight);
+  context.closePath();
+  context.fillStyle = "rgba(59, 130, 246, 0.10)";
+  context.fill();
+
+  context.beginPath();
+  points.forEach((point, index) => {
+    if (index === 0) context.moveTo(point.x, point.y);
+    else context.lineTo(point.x, point.y);
+  });
+  context.strokeStyle = "#3B82F6";
+  context.lineWidth = 2;
+  context.stroke();
+
+  for (const point of points) {
+    context.beginPath();
+    context.arc(point.x, point.y, 3, 0, Math.PI * 2);
+    context.fillStyle = "#3B82F6";
+    context.fill();
   }
 
-  const timestamps = records
-    .map((record) => new Date(record.captured_at).getTime())
-    .filter(Number.isFinite);
+  context.textAlign = "left";
+  context.fillStyle = "#94A3B8";
+  context.fillText(formatClock(new Date(chartBuckets[0].start)), left, height - 8);
+  context.textAlign = "center";
+  context.fillText(
+    formatClock(new Date(chartBuckets[Math.floor(chartBuckets.length / 2)].start)),
+    left + plotWidth / 2,
+    height - 8,
+  );
+  context.textAlign = "right";
+  context.fillText(
+    formatClock(new Date(chartBuckets[chartBuckets.length - 1].end)),
+    width - right,
+    height - 8,
+  );
+  context.textAlign = "left";
+}
 
-  if (timestamps.length === 0) {
-    context.fillText("No valid timestamps to chart", left + 8, top + 28);
-    return;
-  }
+function bindChartTooltip() {
+  const canvas = elements.trafficChart;
+  const tooltip = elements.trafficTooltip;
 
-  let minimum = Math.min(...timestamps);
-  let maximum = Math.max(...timestamps);
-  if (minimum === maximum) maximum = minimum + 1;
+  canvas.addEventListener("pointermove", (event) => {
+    if (chartBuckets.length === 0) {
+      tooltip.hidden = true;
+      return;
+    }
 
-  const binCount = 12;
-  const bins = new Array(binCount).fill(0);
+    const bounds = canvas.getBoundingClientRect();
+    const localX = event.clientX - bounds.left;
+    const relativeX = localX - chartGeometry.left;
 
-  for (const timestamp of timestamps) {
-    const index = Math.min(
-      binCount - 1,
-      Math.floor(((timestamp - minimum) / (maximum - minimum)) * binCount),
+    if (relativeX < 0 || relativeX > chartGeometry.plotWidth) {
+      tooltip.hidden = true;
+      return;
+    }
+
+    const index = Math.max(
+      0,
+      Math.min(
+        chartBuckets.length - 1,
+        Math.round(
+          (relativeX / chartGeometry.plotWidth) * (chartBuckets.length - 1),
+        ),
+      ),
     );
-    bins[index] += 1;
-  }
+    const bucket = chartBuckets[index];
 
-  const peak = Math.max(...bins, 1);
-  const gap = 5;
-  const barWidth = (plotWidth - gap * (binCount - 1)) / binCount;
-
-  bins.forEach((count, index) => {
-    const barHeight = (count / peak) * (plotHeight - 8);
-    const x = left + index * (barWidth + gap);
-    const y = top + plotHeight - barHeight;
-
-    context.fillStyle = "#50d3b2";
-    context.fillRect(x, y, barWidth, barHeight);
+    tooltip.textContent =
+      `${formatClock(new Date(bucket.start))}–${formatClock(new Date(bucket.end))} · ` +
+      `${bucket.count} packet${bucket.count === 1 ? "" : "s"}`;
+    tooltip.style.left = `${Math.min(
+      Math.max(8, localX + 12),
+      bounds.width - 205,
+    )}px`;
+    tooltip.style.top = `${Math.max(8, event.clientY - bounds.top + 10)}px`;
+    tooltip.hidden = false;
   });
 
-  context.fillStyle = "#91a2b7";
-  context.fillText("Older", left, height - 7);
-  context.fillText("Newer", width - right - 38, height - 7);
+  canvas.addEventListener("pointerleave", () => {
+    tooltip.hidden = true;
+  });
+}
+
+function renderLatestSecurityEvents(alerts) {
+  elements.latestSecurityRows.replaceChildren();
+
+  if (!Array.isArray(alerts) || alerts.length === 0) {
+    const row = document.createElement("tr");
+    const cell = createCell("No security alerts have been recorded.");
+    cell.colSpan = 6;
+    row.append(cell);
+    elements.latestSecurityRows.append(row);
+    return;
+  }
+
+  for (const alert of alerts.slice(0, 5)) {
+    const severity = String(alert.severity || "unknown").toLowerCase();
+    const row = document.createElement("tr");
+
+    row.append(
+      createCell(formatTime(alert.created_at)),
+      createCell(severity, `severity severity-${severity}`),
+      createCell(alert.category),
+      createCell(alert.source_ip || "—"),
+      createCell(alert.risk_score),
+      createCell(alert.status, "status"),
+    );
+
+    elements.latestSecurityRows.append(row);
+  }
 }
 
 function renderAnomalies(modelStatus, response) {
   elements.anomalyRows.replaceChildren();
 
-  const modelLoaded = modelStatus.model_loaded && response.model_loaded;
+  const items = Array.isArray(response.items) ? response.items : [];
+  const modelLoaded = Boolean(modelStatus.model_loaded && response.model_loaded);
+
   setText(elements.mlStatus, modelLoaded ? "Model loaded" : "Model unavailable");
   elements.mlStatus.classList.toggle("offline", !modelLoaded);
 
-  if (!modelLoaded || response.items.length === 0) {
+  if (!modelLoaded || items.length === 0) {
     const row = document.createElement("tr");
     const cell = createCell(
-      response.message || modelStatus.message || "No anomaly candidates found.",
+      response.message ||
+        modelStatus.message ||
+        "No anomaly candidates found.",
     );
     cell.colSpan = 4;
     row.append(cell);
     elements.anomalyRows.append(row);
+
     setText(
       elements.anomalyCount,
       "Anomaly scores are indicators for analyst review.",
@@ -216,24 +421,25 @@ function renderAnomalies(modelStatus, response) {
     return;
   }
 
-  for (const item of response.items) {
+  for (const item of items) {
     const row = document.createElement("tr");
-    const deviations = item.top_feature_deviations
-      .map((entry) => `${entry.feature}: ${entry.deviation.toFixed(2)}`)
+    const deviations = (item.top_feature_deviations || [])
+      .map((entry) => `${entry.feature}: ${Number(entry.deviation).toFixed(2)}`)
       .join(", ");
 
     row.append(
       createCell(formatTime(item.window_start)),
       createCell(item.source_ip),
-      createCell(item.anomaly_score.toFixed(4), "anomaly-score"),
+      createCell(Number(item.anomaly_score).toFixed(4), "anomaly-score"),
       createCell(deviations, "feature-deviations"),
     );
+
     elements.anomalyRows.append(row);
   }
 
   setText(
     elements.anomalyCount,
-    `${response.count} candidate window(s). Scores are model-relative, not risk scores.`,
+    `${response.count} candidate window(s). Model scores are not risk scores.`,
   );
 }
 
@@ -250,10 +456,12 @@ function renderAlertRows(alerts) {
   elements.alertRows.replaceChildren();
 
   for (const alert of alerts) {
+    const severity = String(alert.severity || "unknown").toLowerCase();
     const row = document.createElement("tr");
+
     row.append(
       createCell(formatTime(alert.created_at)),
-      createCell(alert.severity, `severity severity-${alert.severity}`),
+      createCell(severity, `severity severity-${severity}`),
       createCell(alert.category),
       createCell(alert.source_ip || "—"),
       createCell(alert.risk_score),
@@ -274,6 +482,7 @@ function renderAlertRows(alerts) {
     if (alert.status === "new") {
       addStatusButton(actions, alert, "Acknowledge", "acknowledged");
     }
+
     if (alert.status === "new" || alert.status === "acknowledged") {
       addStatusButton(actions, alert, "Resolve", "resolved");
       addStatusButton(actions, alert, "False positive", "false_positive");
@@ -310,7 +519,9 @@ function currentAlertQuery() {
 }
 
 async function showAlertDetails(alertId) {
-  const alert = await fetchJson(`/api/v1/alerts/${encodeURIComponent(alertId)}`);
+  const alert = await fetchJson(
+    `/api/v1/alerts/${encodeURIComponent(alertId)}`,
+  );
   elements.alertDetails.replaceChildren();
 
   const details = [
@@ -331,7 +542,7 @@ async function showAlertDetails(alertId) {
     term.textContent = label;
 
     const description = document.createElement("dd");
-    description.textContent = value;
+    description.textContent = value == null ? "—" : String(value);
 
     elements.alertDetails.append(term, description);
   }
@@ -341,17 +552,18 @@ async function showAlertDetails(alertId) {
 
 async function refreshDashboard() {
   if (refreshInProgress) return;
+
   refreshInProgress = true;
   elements.errorBanner.hidden = true;
 
   try {
-    const alertPath = `/api/v1/alerts?${currentAlertQuery()}`;
     const [
       trafficSummary,
       trafficPage,
       allAlerts,
       criticalAlerts,
       highAlerts,
+      recentAlerts,
       filteredAlerts,
       modelStatus,
       anomalyResponse,
@@ -361,30 +573,34 @@ async function refreshDashboard() {
       fetchJson("/api/v1/alerts?limit=1"),
       fetchJson("/api/v1/alerts?severity=critical&limit=1"),
       fetchJson("/api/v1/alerts?severity=high&limit=1"),
-      fetchJson(alertPath),
+      fetchJson("/api/v1/alerts?limit=5"),
+      fetchJson(`/api/v1/alerts?${currentAlertQuery()}`),
       fetchJson("/api/v1/ml/status"),
       fetchJson("/api/v1/ml/anomalies?lookback_hours=24&limit=20"),
     ]);
 
-    latestTrafficRecords = trafficPage.items;
+    latestTrafficRecords = trafficPage.items || [];
+
     setText(elements.totalPackets, trafficSummary.total_packets);
     setText(elements.totalAlerts, allAlerts.total);
     setText(elements.criticalAlerts, criticalAlerts.total);
     setText(elements.highAlerts, highAlerts.total);
     setText(elements.uniqueSources, trafficSummary.unique_source_ips);
+
     setText(elements.apiStatus, "API connected");
     elements.apiStatus.classList.remove("offline");
     setText(elements.lastUpdated, `Updated ${new Date().toLocaleTimeString()}`);
 
-    renderTopSources(trafficSummary.top_sources);
-    renderTrafficRows(latestTrafficRecords);
+    renderTopSources(trafficSummary.top_sources || []);
     renderTimeline(latestTrafficRecords);
-    renderAlertRows(filteredAlerts.items);
+    renderTrafficRows(latestTrafficRecords);
+    renderLatestSecurityEvents(recentAlerts.items || []);
+    renderAlertRows(filteredAlerts.items || []);
     renderAnomalies(modelStatus, anomalyResponse);
 
     setText(
       elements.alertCount,
-      `Showing ${filteredAlerts.items.length} of ${filteredAlerts.total} matching alerts.`,
+      `Showing ${(filteredAlerts.items || []).length} of ${filteredAlerts.total} matching alerts.`,
     );
   } catch (error) {
     setText(elements.apiStatus, "API unavailable");
@@ -415,6 +631,7 @@ async function handleAlertAction(event) {
         body: JSON.stringify({ status: button.dataset.nextStatus }),
       },
     );
+
     await refreshDashboard();
   } catch (error) {
     elements.errorBanner.textContent = `Alert action failed: ${error.message}`;
@@ -424,11 +641,157 @@ async function handleAlertAction(event) {
   }
 }
 
-document.querySelector("#refreshButton").addEventListener("click", refreshDashboard);
-document.querySelector("#applyFilters").addEventListener("click", refreshDashboard);
+function readCookie(name) {
+  const prefix = `${name}=`;
+  const cookie = document.cookie
+    .split("; ")
+    .find((item) => item.startsWith(prefix));
+
+  return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : null;
+}
+
+function readSnowPreference() {
+  const cookieValue = readCookie(SNOW_COOKIE);
+
+  if (cookieValue !== null) {
+    return ["1", "true", "on"].includes(cookieValue.toLowerCase());
+  }
+
+  try {
+    const savedValue = localStorage.getItem(SNOW_STORAGE_KEY);
+    return savedValue === "true" || savedValue === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeSnowPreference(enabled) {
+  const securePart = location.protocol === "https:" ? "; Secure" : "";
+
+  document.cookie =
+    `${SNOW_COOKIE}=${enabled ? "1" : "0"}; ` +
+    `Path=/; Max-Age=31536000; SameSite=Lax${securePart}`;
+
+  try {
+    localStorage.setItem(SNOW_STORAGE_KEY, String(enabled));
+  } catch {
+    // The cookie is the cross-page preference.
+  }
+}
+
+function updateSnowButton() {
+  elements.snowToggle.textContent = snowEnabled ? "Snow: On" : "Snow: Off";
+  elements.snowToggle.setAttribute("aria-pressed", String(snowEnabled));
+}
+
+function createSnowflakes() {
+  const count = Math.min(100, Math.max(30, Math.round(window.innerWidth / 14)));
+
+  snowflakes = Array.from({ length: count }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    radius: Math.random() * 1.5 + 0.6,
+    speed: Math.random() * 0.65 + 0.3,
+    drift: Math.random() * 0.4 - 0.2,
+    opacity: Math.random() * 0.4 + 0.2,
+  }));
+}
+
+function resizeSnowCanvas() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+
+  elements.snowCanvas.width = Math.round(window.innerWidth * ratio);
+  elements.snowCanvas.height = Math.round(window.innerHeight * ratio);
+  snowContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  createSnowflakes();
+}
+
+function drawSnow() {
+  if (!snowEnabled) return;
+
+  snowContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  for (const flake of snowflakes) {
+    snowContext.beginPath();
+    snowContext.fillStyle = `rgba(232, 240, 247, ${flake.opacity})`;
+    snowContext.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+    snowContext.fill();
+
+    flake.y += flake.speed;
+    flake.x += flake.drift;
+
+    if (flake.y > window.innerHeight + 4) {
+      flake.y = -4;
+      flake.x = Math.random() * window.innerWidth;
+    }
+
+    if (flake.x < -4) flake.x = window.innerWidth + 4;
+    if (flake.x > window.innerWidth + 4) flake.x = -4;
+  }
+
+  snowFrame = window.requestAnimationFrame(drawSnow);
+}
+
+function stopSnow() {
+  if (snowFrame !== null) {
+    window.cancelAnimationFrame(snowFrame);
+    snowFrame = null;
+  }
+
+  snowContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+function applySnowPreference(enabled) {
+  snowEnabled = enabled;
+  updateSnowButton();
+
+  if (snowEnabled) {
+    resizeSnowCanvas();
+
+    if (snowFrame === null) {
+      drawSnow();
+    }
+  } else {
+    stopSnow();
+  }
+}
+
+function initializeSnowfall() {
+  snowContext = elements.snowCanvas.getContext("2d");
+
+  if (!snowContext) {
+    elements.snowToggle.disabled = true;
+    return;
+  }
+
+  applySnowPreference(readSnowPreference());
+
+  elements.snowToggle.addEventListener("click", () => {
+    const nextValue = !snowEnabled;
+    writeSnowPreference(nextValue);
+    applySnowPreference(nextValue);
+  });
+
+  window.addEventListener("resize", () => {
+    if (snowEnabled) resizeSnowCanvas();
+    renderTimeline(latestTrafficRecords);
+  });
+
+  window.setInterval(() => {
+    const sharedPreference = readSnowPreference();
+
+    if (sharedPreference !== snowEnabled) {
+      applySnowPreference(sharedPreference);
+    }
+  }, 1000);
+}
+
+elements.refreshButton.addEventListener("click", refreshDashboard);
+elements.applyFilters.addEventListener("click", refreshDashboard);
 elements.alertRows.addEventListener("click", handleAlertAction);
 
-document.querySelector("#closeDialog").addEventListener("click", () => {
+elements.closeDialog.addEventListener("click", () => {
   elements.alertDialog.close();
 });
 
@@ -436,7 +799,7 @@ elements.alertSearch.addEventListener("keydown", (event) => {
   if (event.key === "Enter") refreshDashboard();
 });
 
-window.addEventListener("resize", () => renderTimeline(latestTrafficRecords));
-
+bindChartTooltip();
+initializeSnowfall();
 refreshDashboard();
 window.setInterval(refreshDashboard, 5000);

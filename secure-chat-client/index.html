@@ -1,189 +1,291 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1220" />
-    <title>TCP Sentinel | Secure Chat</title>
-  </head>
-  <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <a class="brand" href="/" aria-label="TCP Sentinel home">
-          <span class="brand-mark">TS</span>
-          <span>
-            <strong>TCP SENTINEL</strong>
-            <small>Secure chat lab</small>
-          </span>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#030405">
+  <title>TCP Sentinel | Secure Chat</title>
+  <link rel="stylesheet" href="http://localhost:8000/static/soc-design-system.css">
+</head>
+<body>
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+
+  <div class="soc-shell">
+    <aside class="soc-sidebar">
+      <a class="soc-brand" href="http://localhost:8000/" aria-label="TCP Sentinel Overview">
+        <span class="soc-brand-mark" aria-hidden="true">TS</span>
+        <span class="soc-brand-copy">
+          <strong>TCP SENTINEL</strong>
+          <small>Security operations</small>
+        </span>
+      </a>
+
+      <nav class="soc-navigation" aria-label="Main navigation">
+        <p class="soc-nav-heading">MAIN</p>
+        <a class="soc-nav-link" href="http://localhost:8000/">
+          <span class="soc-nav-icon" aria-hidden="true">◫</span>
+          <span>Overview</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/#network-monitoring">
+          <span class="soc-nav-icon" aria-hidden="true">⌁</span>
+          <span>Network Monitoring</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/static/threats.html">
+          <span class="soc-nav-icon" aria-hidden="true">◇</span>
+          <span>Threat Analysis</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/#ai-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">✳</span>
+          <span>AI Intelligence</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/static/threats.html#ip-intelligence">
+          <span class="soc-nav-icon" aria-hidden="true">◎</span>
+          <span>IP Reputation</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/static/threats.html#risk-analysis">
+          <span class="soc-nav-icon" aria-hidden="true">▤</span>
+          <span>Risk Analysis</span>
         </a>
 
-        <div id="clientStatus" class="status-pill" role="status" aria-live="polite">
-          Starting client…
+        <p class="soc-nav-heading">COMMUNICATION</p>
+        <a class="soc-nav-link is-active" href="http://localhost:5173/" aria-current="page">
+          <span class="soc-nav-icon" aria-hidden="true">▣</span>
+          <span>Secure Chat</span>
+        </a>
+        <a class="soc-nav-link" href="#peer-verification">
+          <span class="soc-nav-icon" aria-hidden="true">✓</span>
+          <span>Peer Verification</span>
+        </a>
+
+        <p class="soc-nav-heading">PREFERENCES</p>
+        <a class="soc-nav-link" href="http://localhost:8000/#appearance">
+          <span class="soc-nav-icon" aria-hidden="true">◐</span>
+          <span>Appearance</span>
+        </a>
+        <a class="soc-nav-link" href="http://localhost:8000/#settings">
+          <span class="soc-nav-icon" aria-hidden="true">⚙</span>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      <div class="soc-sidebar-footer">
+        <span class="soc-status-dot" aria-hidden="true"></span>
+        <span>End-to-end encrypted chat</span>
+      </div>
+    </aside>
+
+    <main class="soc-main">
+      <header class="soc-topbar">
+        <div class="soc-breadcrumb">
+          <span>Communication</span>
+          <span aria-hidden="true">/</span>
+          <strong>Secure Chat</strong>
+        </div>
+
+        <div class="soc-topbar-actions chat-statuses">
+          <span id="clientStatus" class="status-pill" role="status" aria-live="polite">
+            Waiting for account setup
+          </span>
+          <span id="relayStatus" class="status-pill status-neutral">
+            Relay not checked
+          </span>
+          <button
+            id="snowToggle"
+            class="button secondary"
+            type="button"
+            aria-pressed="false"
+            aria-label="Turn snowfall on or off">
+            Snow: Off
+          </button>
         </div>
       </header>
 
-      <main class="page">
+      <div class="soc-content page">
         <section class="page-heading">
           <div>
-            <p class="eyebrow">END-TO-END ENCRYPTED CHAT</p>
-            <h1>Private conversation</h1>
+            <p class="eyebrow">PRIVATE COMMUNICATION</p>
+            <h1>Secure Chat</h1>
             <p class="subtitle">
-              Messages will be encrypted on the sender’s device and decrypted
-              only on the recipient’s device.
+              The relay transports encrypted messages. Peer verification is
+              required before this page enables sending.
             </p>
           </div>
+        </section>
 
-          <div class="connection-card">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span>
-              <strong>Relay not connected</strong>
-              <small>Connection setup is the next module</small>
-            </span>
+        <section class="account-setup" aria-labelledby="accountSetupTitle">
+          <div class="setup-heading">
+            <div>
+              <p class="eyebrow">DEVICE SECURITY</p>
+              <h2 id="accountSetupTitle">Sign in and prepare this browser</h2>
+              <p>
+                Private keys stay in this browser. The relay receives public
+                keys and encrypted message envelopes.
+              </p>
+            </div>
+            <span class="setup-lock" aria-hidden="true">🔒</span>
+          </div>
+
+          <form id="setupForm" class="account-form">
+            <label for="usernameInput">Username</label>
+            <input
+              id="usernameInput"
+              name="username"
+              type="text"
+              minlength="3"
+              maxlength="32"
+              autocomplete="username"
+              required>
+
+            <label for="passwordInput">Password</label>
+            <input
+              id="passwordInput"
+              name="password"
+              type="password"
+              minlength="12"
+              maxlength="128"
+              autocomplete="current-password"
+              required>
+
+            <div class="setup-actions">
+              <button id="loginButton" class="button primary" type="submit">
+                Sign in and publish keys
+              </button>
+              <button id="registerButton" class="button secondary" type="button">
+                Create account and publish keys
+              </button>
+            </div>
+          </form>
+
+          <p id="setupStatus" class="setup-status" role="status" aria-live="polite">
+            Sign in or create an account to set up this browser.
+          </p>
+
+          <div class="device-facts" aria-label="Device security state">
+            <div>
+              <span>Web device</span>
+              <strong id="deviceIdStatus">Not registered</strong>
+            </div>
+            <div>
+              <span>Public prekeys</span>
+              <strong id="prekeyStatus">Not published</strong>
+            </div>
+            <div>
+              <span>Encryption state</span>
+              <strong id="encryptionState">Not initialized</strong>
+            </div>
           </div>
         </section>
-        <section class="account-setup" aria-labelledby="accountSetupTitle">
-  <div>
-    <p class="eyebrow">DEVICE SECURITY SETUP</p>
-    <h2 id="accountSetupTitle">Sign in and prepare this browser</h2>
-    <p>
-      Your private keys stay in this browser. The relay receives public keys
-      only.
-    </p>
-  </div>
 
-  <form id="setupForm" class="account-form">
-    <label for="usernameInput">Username</label>
-    <input
-      id="usernameInput"
-      name="username"
-      type="text"
-      minlength="3"
-      maxlength="32"
-      autocomplete="username"
-      required
-    />
-
-    <label for="passwordInput">Password</label>
-    <input
-      id="passwordInput"
-      name="password"
-      type="password"
-      minlength="12"
-      maxlength="128"
-      autocomplete="current-password"
-      required
-    />
-
-    <div class="setup-actions">
-      <button id="loginButton" type="submit">
-        Sign in and publish keys
-      </button>
-      <button id="registerButton" type="button">
-        Create account and publish keys
-      </button>
-    </div>
-  </form>
-
-  <p id="setupStatus" class="setup-status" role="status" aria-live="polite">
-    Sign in or create an account to set up this browser.
-  </p>
-</section>
-
-        <div class="content-grid">
+        <div class="chat-layout">
           <section class="chat-panel" aria-labelledby="conversationTitle">
             <header class="panel-header">
               <div class="person">
-                <div class="avatar" aria-hidden="true">B</div>
+                <div class="avatar" aria-hidden="true">C</div>
                 <div>
-                  <h2 id="conversationTitle">Bob</h2>
-                  <p>Peer identity not verified</p>
+                  <p class="eyebrow">CONVERSATION</p>
+                  <h2 id="conversationTitle">Conversation</h2>
                 </div>
               </div>
               <span class="verification-badge">Unverified</span>
             </header>
 
-            <div id="conversationMessages" class="conversation">
+            <div
+              id="conversationMessages"
+              class="conversation"
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions">
               <div class="empty-state">
-                <div class="lock-icon" aria-hidden="true">🔒</div>
-                <h3>Secure conversation will appear here</h3>
+                <div class="lock-icon" aria-hidden="true">▣</div>
+                <h3>Your conversation will appear here</h3>
                 <p>
-                  The chat is not connected yet. Sending is disabled until the
-                  E2EE client and relay are configured.
+                  Sign in, choose a recipient, then compare and confirm the
+                  peer safety number before sending.
                 </p>
               </div>
             </div>
 
             <form id="composerForm" class="composer" aria-label="Message composer">
-  <label for="recipientUsername">Recipient username</label>
-  <input
-    id="recipientUsername"
-    type="text"
-    value="bob"
-    minlength="3"
-    maxlength="32"
-    autocomplete="off"
-    disabled
-  />
+              <label for="recipientUsername">Recipient username</label>
+              <input
+                id="recipientUsername"
+                type="text"
+                value="bob"
+                minlength="3"
+                maxlength="32"
+                autocomplete="off"
+                disabled>
 
-  <label for="messageInput">Message</label>
-  <div class="composer-row">
-    <textarea
-      id="messageInput"
-      rows="2"
-      maxlength="4000"
-      placeholder="Type a message"
-      disabled
-    ></textarea>
-    <button id="sendButton" type="submit" disabled>
-      Send encrypted
-    </button>
-  </div>
-</form>
+              <label for="messageInput">Message</label>
+              <div class="composer-row">
+                <textarea
+                  id="messageInput"
+                  rows="2"
+                  maxlength="4000"
+                  placeholder="Write a private message"
+                  disabled></textarea>
+                <button id="sendButton" class="button primary" type="submit" disabled>
+                  Send encrypted
+                </button>
+              </div>
+              <p class="composer-note">
+                Messages are decrypted locally after they reach this browser.
+              </p>
+            </form>
           </section>
 
-          <aside class="sidebar" aria-label="Security information">
+          <aside class="security-sidebar" aria-label="Conversation security">
+            <section id="peer-verification" class="info-panel">
+              <p class="eyebrow">IDENTITY TRUST</p>
+              <h2>Peer verification</h2>
+              <p class="panel-copy">
+                Compare the safety number with the other person through a
+                trusted channel. Do not compare it in this chat.
+              </p>
+
+              <div class="verification-state">
+                <span class="state-dot" aria-hidden="true"></span>
+                <span id="verificationStatus" role="status" aria-live="polite">
+                  Peer identity is unverified.
+                </span>
+              </div>
+
+              <div class="verification-actions">
+                <button
+                  id="showSafetyNumberButton"
+                  class="button secondary"
+                  type="button"
+                  disabled>
+                  Show safety number
+                </button>
+                <button
+                  id="confirmSafetyNumberButton"
+                  class="button primary"
+                  type="button"
+                  disabled>
+                  Confirm matching number
+                </button>
+              </div>
+
+              <div class="safety-number-wrap">
+                <span class="field-label">Safety number</span>
+                <p id="safetyNumberOutput" class="safety-number" aria-live="polite">
+                  Not generated
+                </p>
+              </div>
+
+              <div class="info-row">
+                <span>Peer key</span>
+                <strong id="peerKeyStatus">Not verified</strong>
+              </div>
+            </section>
+
             <section class="info-panel">
-  <p class="eyebrow">IDENTITY TRUST</p>
-  <h2>Peer verification</h2>
-  <p>
-    Compare this 60-digit code with the other person using a trusted channel.
-    Do not compare it in this chat.
-  </p>
-
-  <div class="setup-actions">
-    <button id="showSafetyNumberButton" type="button" disabled>
-      Show safety number
-    </button>
-    <button id="confirmSafetyNumberButton" type="button" disabled>
-      I compared it and it matches
-    </button>
-  </div>
-
-  <p id="safetyNumberOutput" class="safety-number" aria-live="polite">
-    Not generated
-  </p>
-
-  <p id="verificationStatus" role="status" aria-live="polite">
-    Peer identity is unverified.
-  </p>
-
-  <div class="info-row">
-    <span>Encryption state</span>
-    <strong id="encryptionState">Not initialized</strong>
-  </div>
-
-  <div class="info-row">
-    <span>Peer key</span>
-    <strong id="peerKeyStatus">Not verified</strong>
-  </div>
-</section>
-
-            <section class="info-panel">
-              <p class="eyebrow">TCP SENTINEL</p>
-              <h2>What monitoring can see</h2>
-              <p>
-                Sentinel can monitor connection metadata and chat activity
-                rates. It will not receive or scan message text.
+              <p class="eyebrow">NETWORK VISIBILITY</p>
+              <h2>What Sentinel can observe</h2>
+              <p class="panel-copy">
+                Network monitoring sees connection metadata and encrypted
+                traffic volume. It does not inspect message text.
               </p>
               <ul class="signal-list">
                 <li>Connection and reconnect counts</li>
@@ -193,9 +295,10 @@
             </section>
           </aside>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
+  </div>
 
-    <script type="module" src="/src/main.js"></script>
-  </body>
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
